@@ -32,6 +32,7 @@ final class LockView extends View {
     private String text = "", from = "";
     private long startedAt, duration;
     private int style;
+    private boolean forward;
     private final Paint icon = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Status status;
     private String statusKey = "";
@@ -51,10 +52,11 @@ final class LockView extends View {
 
     void setTime(String time) {
         if (time.equals(text)) return;
-        animateTo(time, 0, 0);
+        animateTo(time, 0, 0, false);
     }
 
-    void animateTo(String time, int style, long ms) {
+    void animateTo(String time, int style, long ms, boolean forward) {
+        this.forward = forward;
         from = ms > 0 && !text.isEmpty() ? text : time;
         text = time;
         this.style = style;
@@ -191,7 +193,7 @@ final class LockView extends View {
         c.scale(getWidth() / W, getHeight() / H);
         float p = duration <= 0 ? 1
                 : Math.min(1f, (SystemClock.uptimeMillis() - startedAt) / (float) duration);
-        art.draw(c, from, text, p, style);
+        art.draw(c, from, text, p, style, forward);
         if (p < 1) postInvalidateOnAnimation();
         drawStatus(c);
     }

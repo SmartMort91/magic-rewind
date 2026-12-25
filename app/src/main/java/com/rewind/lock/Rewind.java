@@ -5,9 +5,18 @@ final class Rewind {
     static final long WAIT_MS = 10_000;   // silence after the last press
     static final long STEP_MS = 850;      // one minute backwards
 
+    Rewind() {
+        this(false);
+    }
+
+    Rewind(boolean future) {
+        way = future ? -1 : 1;
+    }
+
     static final String[] CURVES = {
             "Steady", "Speed up", "Slow down", "Smooth", "Heartbeat", "Big finish"};
 
+    private final int way;     // 1: show a later time and rewind. -1: earlier, wind forward
     private long ahead;        // minutes ahead while waiting
     private long shown;        // minute on screen while rewinding
     private boolean rewinding;
@@ -25,6 +34,7 @@ final class Rewind {
         if (gaps < 1) return base;
         double sum = 0;
         for (int i = 0; i < gaps; i++) sum += weight(curve, i, gaps);
+        index = Math.min(index, gaps - 1);
         return Math.round(base * gaps * weight(curve, index, gaps) / sum);
     }
 
@@ -42,25 +52,37 @@ final class Rewind {
 
     /** The minute to display, given the real current minute. */
     long display(long now) {
-        return rewinding ? Math.max(shown, now) : now + ahead;
+        if (!rewinding) return now + way * ahead;
+        return way > 0 ? Math.max(shown, now) : Math.min(shown, now);
     }
 
     /** A volume-up press. The caller restarts the WAIT_MS timer. */
     void press(long now) {
-        ahead = display(now) - now + 1;
+        ahead = way * (display(now) - now) + 1;
         rewinding = false;
     }
 
-    /** One backwards step. Returns true if another step is needed. */
+    /** Takes back one press. Returns false if there was nothing to take back. */
+    boolean undo() {
+        if (rewinding || ahead == 0) return false;
+        ahead--;
+        return true;
+    }
+
+    boolean waiting() {
+        return !rewinding && ahead > 0;
+    }
+
+    /** One step back towards the real time. Returns true if another step is needed. */
     boolean step(long now) {
         if (!rewinding) {
             if (ahead == 0) return false;
-            shown = now + ahead;
+            shown = now + way * ahead;
             ahead = 0;
             rewinding = true;
         }
-        shown--;
-        if (shown <= now) rewinding = false;   // back to live time
+        shown -= way;
+        if (way * (shown - now) <= 0) rewinding = false;   // back to live time
         return rewinding;
     }
 }

@@ -8,7 +8,11 @@ import android.content.pm.ApplicationInfo;
 import android.provider.Settings;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Build;
 import android.os.Looper;
+import android.os.VibrationAttributes;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -53,7 +57,8 @@ public class MainActivity extends Activity {
             boolean more = rewind.step(now);
             long base = panel.stepMs();
             long gap = more ? Rewind.delay(panel.curve(), stepIndex++, stepTotal, base) : base;
-            view.animateTo(timeText(), panel.style(), Math.min(700, gap * 9 / 10));
+            view.animateTo(timeText(), panel.style(), Math.min(700, gap * 9 / 10),
+                    panel.future());
             if (more) {
                 handler.postDelayed(this, gap);
             } else if (demo) {
@@ -81,6 +86,7 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.addView(view);
         root.addView(panel);
+        rewind = new Rewind(panel.future());
         setContentView(root);
         status = new Status(this);
         refresh();
@@ -142,11 +148,16 @@ public class MainActivity extends Activity {
                     && panel.getVisibility() != View.VISIBLE) {
                 demo = false;
                 rewind.press(nowMinute());
-                handler.removeCallbacks(step);
-                handler.postDelayed(step, panel.waitMs());
-                refresh();
+                restartWait();
+                buzz(1);
             }
             return true;
+        }
+        if (key == KeyEvent.KEYCODE_VOLUME_DOWN && e.getAction() == KeyEvent.ACTION_DOWN
+                && e.getRepeatCount() == 0 && panel.getVisibility() != View.VISIBLE
+                && panel.undo() && rewind.undo()) {
+            restartWait();
+            buzz(2);
         }
         if (key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_MUTE) {
             return true;
@@ -159,6 +170,28 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         // only closes settings; otherwise ignored on purpose
         if (panel.getVisibility() == View.VISIBLE) closeSettings();
+    }
+
+    private void restartWait() {
+        handler.removeCallbacks(step);
+        if (rewind.waiting()) handler.postDelayed(step, panel.waitMs());
+        refresh();
+    }
+
+    /** One short tick for a press, two for an undo. */
+    @SuppressWarnings("deprecation")
+    private void buzz(int times) {
+        if (!panel.buzz()) return;
+        Vibrator v = getSystemService(Vibrator.class);
+        VibrationEffect effect = times == 1
+                ? VibrationEffect.createOneShot(30, 90)
+                : VibrationEffect.createWaveform(new long[] {0, 30, 90, 30}, -1);
+        if (Build.VERSION.SDK_INT >= 33) {
+            // Counted as an alarm so Do Not Disturb doesn't swallow it
+            v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM));
+        } else {
+            v.vibrate(effect);
+        }
     }
 
     /** Turns Do Not Disturb on, or puts back what was there before. */
@@ -215,7 +248,7 @@ public class MainActivity extends Activity {
     /** Stops any rewind in progress and goes back to the real time. */
     private void reset() {
         handler.removeCallbacks(step);
-        rewind = new Rewind();
+        rewind = new Rewind(panel.future());
         demo = false;
         refresh();
     }
@@ -228,12 +261,12 @@ public class MainActivity extends Activity {
     private void closeSettings() {
         panel.setVisibility(View.GONE);
         hideBars();
+        reset();   // picks up a change of direction
     }
 
     /** Plays a five minute rewind, then returns to settings. */
     private void preview() {
         closeSettings();
-        reset();
         for (int i = 0; i < 5; i++) rewind.press(nowMinute());
         demo = true;
         refresh();

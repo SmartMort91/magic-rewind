@@ -10,6 +10,7 @@ import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import java.util.Locale;
@@ -48,6 +49,18 @@ final class SettingsPanel extends ScrollView {
         return prefs.getInt("step", (int) Rewind.STEP_MS);
     }
 
+    boolean future() {
+        return prefs.getBoolean("future", false);
+    }
+
+    boolean undo() {
+        return prefs.getBoolean("undo", true);
+    }
+
+    boolean buzz() {
+        return prefs.getBoolean("buzz", false);
+    }
+
     private void build() {
         removeAllViews();
         list = new LinearLayout(getContext());
@@ -55,6 +68,10 @@ final class SettingsPanel extends ScrollView {
         list.setPadding(64, 140, 64, 140);
         addView(list);
 
+        heading("Options");
+        toggle("Future mode (start in the past)", "future", future());
+        toggle("Volume down undoes a press", "undo", undo());
+        toggle("Silent confirmation buzz", "buzz", buzz());
         heading("Animation");
         choices(ClockArt.NAMES, style(), "style");
         heading("Speed curve");
@@ -69,7 +86,8 @@ final class SettingsPanel extends ScrollView {
 
         button("Preview", preview);
         button("Restore defaults", () -> {
-            prefs.edit().remove("style").remove("curve").remove("wait").remove("step").apply();
+            prefs.edit().remove("style").remove("curve").remove("wait").remove("step")
+                    .remove("future").remove("undo").remove("buzz").apply();
             build();
         });
         button("Done", done);
@@ -82,6 +100,17 @@ final class SettingsPanel extends ScrollView {
         t.setTextSize(18);
         t.setPadding(0, 36, 0, 12);
         list.addView(t);
+    }
+
+    private void toggle(String text, String key, boolean on) {
+        Switch s = new Switch(getContext());
+        s.setText(text);
+        s.setTextColor(Color.WHITE);
+        s.setTextSize(16);
+        s.setChecked(on);
+        s.setOnCheckedChangeListener((v, checked) -> prefs.edit().putBoolean(key, checked).apply());
+        list.addView(s, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 130));
     }
 
     private void choices(String[] names, int selected, String key) {

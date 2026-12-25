@@ -44,7 +44,8 @@ final class ClockArt {
     }
 
     /** p runs from 0 (showing "from") to 1 (showing "to"). */
-    void draw(Canvas c, String from, String to, float p, int style) {
+    void draw(Canvas c, String from, String to, float p, int style, boolean forward) {
+        int way = forward ? -1 : 1;
         pieces.clear();
         float[] a = layout(from), b = layout(to);
         for (int i = 0; i < to.length(); i++) {
@@ -63,8 +64,8 @@ final class ClockArt {
                     if (p > 0.4f) whole(now, b[i], 0, 1, 1, 0, (p - 0.4f) / 0.6f);
                     break;
                 case ROLL:
-                    whole(old, x, ease(p) * 115, 1, 1, 0, 1 - ease(p));
-                    whole(now, x, (ease(p) - 1) * 115, 1, 1, 0, ease(p));
+                    whole(old, x, way * ease(p) * 115, 1, 1, 0, 1 - ease(p));
+                    whole(now, x, way * (ease(p) - 1) * 115, 1, 1, 0, ease(p));
                     break;
                 case FLIP:
                     if (p < 0.5f) whole(old, x, 0, 1, 1 - p * 2, 0, 1);
@@ -73,10 +74,10 @@ final class ClockArt {
                 case GLITCH:
                     glitch(p < 0.5f ? old : now, x, p, i);
                     break;
-                default:   // vortex, spinning anticlockwise
+                default:   // vortex: anticlockwise going back, clockwise going forward
                     float e = ease(p);
-                    whole(old, x, 0, 1 - e, 1 - e, -270 * e, 1 - e);
-                    whole(now, x, 0, e, e, 270 * (1 - e), e);
+                    whole(old, x, 0, 1 - e, 1 - e, way * -270 * e, 1 - e);
+                    whole(now, x, 0, e, e, way * 270 * (1 - e), e);
             }
         }
         paint(c, 46, 77);    // faint echo
