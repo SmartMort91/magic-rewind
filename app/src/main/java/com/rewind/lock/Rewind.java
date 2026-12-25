@@ -5,9 +5,40 @@ final class Rewind {
     static final long WAIT_MS = 10_000;   // silence after the last press
     static final long STEP_MS = 850;      // one minute backwards
 
+    static final String[] CURVES = {
+            "Steady", "Speed up", "Slow down", "Smooth", "Heartbeat", "Big finish"};
+
     private long ahead;        // minutes ahead while waiting
     private long shown;        // minute on screen while rewinding
     private boolean rewinding;
+
+    boolean rewinding() {
+        return rewinding;
+    }
+
+    /**
+     * The pause after step number index of a total-step rewind. Curves only move time
+     * around: the whole rewind lasts as long as a steady one.
+     */
+    static long delay(int curve, int index, int total, long base) {
+        int gaps = total - 1;
+        if (gaps < 1) return base;
+        double sum = 0;
+        for (int i = 0; i < gaps; i++) sum += weight(curve, i, gaps);
+        return Math.round(base * gaps * weight(curve, index, gaps) / sum);
+    }
+
+    private static double weight(int curve, int i, int gaps) {
+        double x = gaps == 1 ? 0.5 : i / (double) (gaps - 1);
+        switch (curve) {
+            case 1: return 1.8 - 1.5 * x;                          // speed up
+            case 2: return 0.3 + 1.5 * x;                          // slow down
+            case 3: return 1 + 0.7 * Math.cos(2 * Math.PI * x);    // smooth
+            case 4: return i % 2 == 0 ? 0.5 : 1.5;                 // heartbeat
+            case 5: return i == gaps - 1 ? 3 : 1;                  // big finish
+            default: return 1;
+        }
+    }
 
     /** The minute to display, given the real current minute. */
     long display(long now) {

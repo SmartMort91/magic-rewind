@@ -10,6 +10,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
+import android.view.View;
+import android.widget.FrameLayout;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
@@ -20,7 +22,10 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Rewind rewind = new Rewind();
+    private Rewind rewind = new Rewind();
+    private SettingsPanel panel;
+    private boolean demo;
+    private int stepIndex, stepTotal;
     private LockView view;
     private boolean askedDnd;
     private boolean awaitingReturn;
@@ -40,9 +45,21 @@ public class MainActivity extends Activity {
     private final Runnable step = new Runnable() {
         @Override
         public void run() {
-            boolean more = rewind.step(nowMinute());
-            refresh();
-            if (more) handler.postDelayed(this, Rewind.STEP_MS);
+            long now = nowMinute();
+            if (!rewind.rewinding()) {
+                stepIndex = 0;
+                stepTotal = (int) (rewind.display(now) - now);
+            }
+            boolean more = rewind.step(now);
+            long base = panel.stepMs();
+            long gap = more ? Rewind.delay(panel.curve(), stepIndex++, stepTotal, base) : base;
+            view.animateTo(timeText(), panel.style(), Math.min(700, gap * 9 / 10));
+            if (more) {
+                handler.postDelayed(this, gap);
+            } else if (demo) {
+                demo = false;
+                handler.postDelayed(MainActivity.this::openSettings, 1500);
+            }
         }
     };
 
@@ -57,8 +74,14 @@ public class MainActivity extends Activity {
         getWindow().setAttributes(lp);
         getWindow().setDecorFitsSystemWindows(false);
         updater = new Updater(this);
-        view = new LockView(this, this::leave, updater::check);
-        setContentView(view);
+        view = new LockView(this, this::leave, updater::check, this::openSettings);
+        panel = new SettingsPanel(this, getSharedPreferences("trick", MODE_PRIVATE),
+                this::preview, this::closeSettings);
+        panel.setVisibility(View.GONE);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(view);
+        root.addView(panel);
+        setContentView(root);
         status = new Status(this);
         refresh();
         refreshStatus();
@@ -115,10 +138,12 @@ public class MainActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         int key = e.getKeyCode();
         if (key == KeyEvent.KEYCODE_VOLUME_UP) {
-            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0
+                    && panel.getVisibility() != View.VISIBLE) {
+                demo = false;
                 rewind.press(nowMinute());
                 handler.removeCallbacks(step);
-                handler.postDelayed(step, Rewind.WAIT_MS);
+                handler.postDelayed(step, panel.waitMs());
                 refresh();
             }
             return true;
@@ -132,7 +157,8 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        // ignored on purpose
+        // only closes settings; otherwise ignored on purpose
+        if (panel.getVisibility() == View.VISIBLE) closeSettings();
     }
 
     /** Turns Do Not Disturb on, or puts back what was there before. */
@@ -178,8 +204,40 @@ public class MainActivity extends Activity {
     }
 
     private void refresh() {
+        view.setTime(timeText());
+    }
+
+    private String timeText() {
         long minute = rewind.display(nowMinute());
-        view.setTime(new SimpleDateFormat("hh.mm", Locale.US).format(new Date(minute * 60_000)));
+        return new SimpleDateFormat("hh.mm", Locale.US).format(new Date(minute * 60_000));
+    }
+
+    /** Stops any rewind in progress and goes back to the real time. */
+    private void reset() {
+        handler.removeCallbacks(step);
+        rewind = new Rewind();
+        demo = false;
+        refresh();
+    }
+
+    private void openSettings() {
+        reset();
+        panel.setVisibility(View.VISIBLE);
+    }
+
+    private void closeSettings() {
+        panel.setVisibility(View.GONE);
+        hideBars();
+    }
+
+    /** Plays a five minute rewind, then returns to settings. */
+    private void preview() {
+        closeSettings();
+        reset();
+        for (int i = 0; i < 5; i++) rewind.press(nowMinute());
+        demo = true;
+        refresh();
+        handler.postDelayed(step, 1000);
     }
 
     private void hideBars() {

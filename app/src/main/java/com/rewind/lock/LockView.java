@@ -4,13 +4,13 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -24,38 +24,42 @@ final class LockView extends View {
 
     private final Bitmap background;
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path[] glyphs = new Path[11];
-    private final Path clock = new Path();
+    private final ClockArt art = new ClockArt();
     private final Rect full = new Rect();
     private final Runnable exit;
     private final Runnable update;
-    private String text = "";
+    private final Runnable settings;
+    private String text = "", from = "";
+    private long startedAt, duration;
+    private int style;
     private final Paint icon = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Status status;
     private String statusKey = "";
     private float downX, downY;
 
-    LockView(Context context, Runnable exit, Runnable update) {
+    LockView(Context context, Runnable exit, Runnable update, Runnable settings) {
         super(context);
         this.exit = exit;
         this.update = update;
+        this.settings = settings;
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inScaled = false;
         background = BitmapFactory.decodeResource(getResources(), R.drawable.bg, o);
-        line.setStyle(Paint.Style.STROKE);
-        line.setStrokeWidth(3.1f);
-        line.setStrokeJoin(Paint.Join.MITER);
-        line.setColor(Color.WHITE);
-        for (int i = 0; i < glyphs.length; i++) glyphs[i] = Glyphs.path(i);
         setHapticFeedbackEnabled(false);
         setSoundEffectsEnabled(false);
     }
 
     void setTime(String time) {
         if (time.equals(text)) return;
+        animateTo(time, 0, 0);
+    }
+
+    void animateTo(String time, int style, long ms) {
+        from = ms > 0 && !text.isEmpty() ? text : time;
         text = time;
-        buildClock();
+        this.style = style;
+        duration = ms;
+        startedAt = SystemClock.uptimeMillis();
         invalidate();
     }
 
@@ -180,45 +184,16 @@ final class LockView extends View {
         c.drawText(s, x, y, icon);
     }
 
-    private void buildClock() {
-        clock.reset();
-        float x = 135;          // left edge of the first digit
-        char prev = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char ch = text.charAt(i);
-            int g = ch == '.' ? 10 : ch - '0';
-            if (prev != 0) {
-                if (ch == '.') x += 62;
-                else if (prev == '.') x += 83;
-                else if (ch == '1') x += 59;
-                else x += 64;
-            }
-            Matrix m = new Matrix();
-            m.setScale(0.25f, 0.25f);
-            m.postTranslate(80 + x / 4f, 320 + 104 / 4f);
-            clock.addPath(glyphs[g], m);
-            x += Glyphs.WIDTH[g];
-            prev = ch;
-        }
-    }
-
     @Override
     protected void onDraw(Canvas c) {
         full.set(0, 0, getWidth(), getHeight());
         c.drawBitmap(background, null, full, bitmapPaint);
         c.scale(getWidth() / W, getHeight() / H);
-        drawClock(c, 46, 77);   // faint echo
-        drawClock(c, 23, 102);  // brighter echo
-        drawClock(c, 0, 255);   // the time
+        float p = duration <= 0 ? 1
+                : Math.min(1f, (SystemClock.uptimeMillis() - startedAt) / (float) duration);
+        art.draw(c, from, text, p, style);
+        if (p < 1) postInvalidateOnAnimation();
         drawStatus(c);
-    }
-
-    private void drawClock(Canvas c, float down, int alpha) {
-        line.setAlpha(alpha);
-        c.save();
-        c.translate(0, down);
-        c.drawPath(clock, line);
-        c.restore();
     }
 
     @Override
@@ -228,7 +203,8 @@ final class LockView extends View {
         setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, r - l, b - t)));
     }
 
-    /** Every touch is swallowed. Only a still 3 second hold works: top left exits, top right updates. */
+    /** Every touch is swallowed. Only a still 3 second hold works: top left exits, top right updates,
+     *  bottom left opens settings. */
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
@@ -239,6 +215,8 @@ final class LockView extends View {
                 if (downY < getHeight() * 0.11f) {
                     if (downX < getWidth() * 0.28f) postDelayed(exit, EXIT_HOLD_MS);
                     else if (downX > getWidth() * 0.72f) postDelayed(update, EXIT_HOLD_MS);
+                } else if (downY > getHeight() * 0.88f && downX < getWidth() * 0.28f) {
+                    postDelayed(settings, EXIT_HOLD_MS);
                 }
                 break;
             case MotionEvent.ACTION_MOVE:
@@ -257,5 +235,6 @@ final class LockView extends View {
     private void cancelHolds() {
         removeCallbacks(exit);
         removeCallbacks(update);
+        removeCallbacks(settings);
     }
 }
