@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.provider.Settings;
 import android.os.Bundle;
 import android.os.Handler;
@@ -48,6 +49,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        registerAsGame();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.layoutInDisplayCutoutMode =
@@ -156,6 +158,19 @@ public class MainActivity extends Activity {
     private void refreshStatus() {
         status.read(this);
         view.setStatus(status);
+    }
+
+    /**
+     * Samsung's Game Booster may ignore the manifest's game label, so also set it here.
+     * Android only allows this once the app has installed an update of itself.
+     */
+    private void registerAsGame() {
+        try {
+            getPackageManager().setApplicationCategoryHint(
+                    getPackageName(), ApplicationInfo.CATEGORY_GAME);
+        } catch (SecurityException | IllegalArgumentException e) {
+            // not our own installer yet
+        }
     }
 
     private static long nowMinute() {
