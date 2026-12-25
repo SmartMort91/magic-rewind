@@ -29,15 +29,17 @@ final class LockView extends View {
     private final Path clock = new Path();
     private final Rect full = new Rect();
     private final Runnable exit;
+    private final Runnable update;
     private String text = "";
     private final Paint icon = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Status status;
     private String statusKey = "";
     private float downX, downY;
 
-    LockView(Context context, Runnable exit) {
+    LockView(Context context, Runnable exit, Runnable update) {
         super(context);
         this.exit = exit;
+        this.update = update;
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inScaled = false;
         background = BitmapFactory.decodeResource(getResources(), R.drawable.bg, o);
@@ -88,7 +90,7 @@ final class LockView extends View {
             label(c, status.wifiBadge, wide ? 892 : 898.5f, 47, wide ? 16 : 20,
                     wide ? Paint.Align.LEFT : Paint.Align.CENTER, LIT, Typeface.BOLD);
         } else {
-            label(c, status.data, 905, 58, 22, Paint.Align.RIGHT, LIT, Typeface.BOLD);
+            drawData(c, status.data);
         }
 
         icon.setStyle(Paint.Style.FILL);
@@ -108,6 +110,36 @@ final class LockView extends View {
         c.restore();
         label(c, String.valueOf(status.battery), 992, 59, 28.5f,
                 Paint.Align.CENTER, 0xFF505054, Typeface.NORMAL);
+    }
+
+    /** Mobile data badge, sized from a Samsung status bar screenshot. */
+    private void drawData(Canvas c, String data) {
+        if (data.equals("5G UW")) {
+            fit(c, "5G", 849.5f, 37, 888, 62);
+            fit(c, "U", 893, 37, 903.5f, 48.8f);
+            fit(c, "W", 892, 50.8f, 904.5f, 62);
+        } else if (data.equals("5G")) {
+            fit(c, "5G", 866, 37, 904.5f, 62);
+        } else if (data.equals("LTE")) {
+            fit(c, "LTE", 862, 37, 904.5f, 62);
+        }
+    }
+
+    /** Draws text stretched to exactly fill a box, whatever the font metrics. */
+    private void fit(Canvas c, String s, float left, float top, float right, float bottom) {
+        icon.setStyle(Paint.Style.FILL);
+        icon.setColor(LIT);
+        icon.setTextSize(100);
+        icon.setTextAlign(Paint.Align.LEFT);
+        icon.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        Path p = new Path();
+        icon.getTextPath(s, 0, s.length(), 0, 0, p);
+        RectF from = new RectF();
+        p.computeBounds(from, true);
+        Matrix m = new Matrix();
+        m.setRectToRect(from, new RectF(left, top, right, bottom), Matrix.ScaleToFit.FILL);
+        p.transform(m);
+        c.drawPath(p, icon);
     }
 
     private void label(Canvas c, String s, float x, float y, float size,
@@ -168,28 +200,34 @@ final class LockView extends View {
         setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, r - l, b - t)));
     }
 
-    /** Every touch is swallowed. Only a still, 3 second hold top left does anything. */
+    /** Every touch is swallowed. Only a still 3 second hold works: top left exits, top right updates. */
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downX = e.getX();
                 downY = e.getY();
-                removeCallbacks(exit);
-                if (downX < getWidth() * 0.28f && downY < getHeight() * 0.11f) {
-                    postDelayed(exit, EXIT_HOLD_MS);
+                cancelHolds();
+                if (downY < getHeight() * 0.11f) {
+                    if (downX < getWidth() * 0.28f) postDelayed(exit, EXIT_HOLD_MS);
+                    else if (downX > getWidth() * 0.72f) postDelayed(update, EXIT_HOLD_MS);
                 }
                 break;
             case MotionEvent.ACTION_MOVE:
                 float slop = getWidth() * 0.06f;
-                if (Math.hypot(e.getX() - downX, e.getY() - downY) > slop) removeCallbacks(exit);
+                if (Math.hypot(e.getX() - downX, e.getY() - downY) > slop) cancelHolds();
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                removeCallbacks(exit);
+                cancelHolds();
                 break;
         }
         return true;
+    }
+
+    private void cancelHolds() {
+        removeCallbacks(exit);
+        removeCallbacks(update);
     }
 }

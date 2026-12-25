@@ -24,6 +24,7 @@ public class MainActivity extends Activity {
     private boolean askedDnd;
     private boolean awaitingReturn;
     private Status status;
+    private Updater updater;
     private int ticks;
 
     private final Runnable tick = new Runnable() {
@@ -53,7 +54,8 @@ public class MainActivity extends Activity {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         getWindow().setAttributes(lp);
         getWindow().setDecorFitsSystemWindows(false);
-        view = new LockView(this, this::leave);
+        updater = new Updater(this);
+        view = new LockView(this, this::leave, updater::check);
         setContentView(view);
         status = new Status(this);
         refresh();
@@ -84,6 +86,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        updater.close();
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
