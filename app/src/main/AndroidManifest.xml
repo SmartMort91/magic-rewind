@@ -6,6 +6,8 @@
 
     <application
         android:label="Rewind"
+        android:appCategory="game"
+        android:isGame="true"
         android:icon="@drawable/icon"
         android:theme="@style/Black">
         <activity

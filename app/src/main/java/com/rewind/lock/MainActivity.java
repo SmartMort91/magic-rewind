@@ -1,7 +1,6 @@
 package com.rewind.lock;
 
 import android.app.Activity;
-import android.app.ActivityManager;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -22,7 +21,6 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Rewind rewind = new Rewind();
     private LockView view;
-    private boolean askedToPin;
     private boolean askedDnd;
     private boolean awaitingReturn;
     private Status status;
@@ -105,11 +103,6 @@ public class MainActivity extends Activity {
             return;
         }
         quiet(true);
-        // Screen pinning blocks home, recents and the notification shade
-        if (!askedToPin) {
-            askedToPin = true;
-            if (!pinned()) startLockTask();
-        }
     }
 
     /** Volume keys are captured completely, so no volume slider ever appears. */
@@ -178,13 +171,7 @@ public class MainActivity extends Activity {
         c.hide(WindowInsets.Type.systemBars());
     }
 
-    private boolean pinned() {
-        ActivityManager am = getSystemService(ActivityManager.class);
-        return am.getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE;
-    }
-
     private void leave() {
-        if (pinned()) stopLockTask();
         finishAndRemoveTask();
     }
 }
