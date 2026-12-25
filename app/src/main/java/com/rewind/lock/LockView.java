@@ -121,8 +121,36 @@ final class LockView extends View {
         } else if (data.equals("5G")) {
             fit(c, "5G", 866, 37, 904.5f, 62);
         } else if (data.equals("LTE")) {
-            fit(c, "LTE", 862, 37, 904.5f, 62);
+            draw4gLte(c);
         }
+    }
+
+    /** Verizon's 4G LTE badge, traced in tenths of a screenshot pixel. */
+    private void draw4gLte(Canvas c) {
+        float[] four = {65,140, 120,140, 120,245, 210,245, 210,140, 262,140, 262,350,
+                210,350, 210,295, 80,295, 65,280};
+        float[] g = {280,155, 295,140, 478,140, 492,155, 492,195, 440,195, 440,183,
+                333,183, 333,307, 440,307, 440,272, 388,272, 388,237, 492,237,
+                492,335, 478,350, 295,350, 280,335};
+        polygon(c, four);
+        polygon(c, g);
+        c.save();
+        c.rotate(-90, 894.5f, 49.5f);   // "LTE" reads bottom to top
+        fit(c, "LTE", 884, 45, 905, 54);
+        c.restore();
+    }
+
+    private void polygon(Canvas c, float[] points) {
+        Path p = new Path();
+        for (int i = 0; i < points.length; i += 2) {
+            float x = 839 + points[i] / 10f, y = 25 + points[i + 1] / 10f;
+            if (i == 0) p.moveTo(x, y);
+            else p.lineTo(x, y);
+        }
+        p.close();
+        icon.setStyle(Paint.Style.FILL);
+        icon.setColor(LIT);
+        c.drawPath(p, icon);
     }
 
     /** Draws text stretched to exactly fill a box, whatever the font metrics. */
