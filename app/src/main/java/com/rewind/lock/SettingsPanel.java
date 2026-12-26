@@ -20,6 +20,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 import java.io.File;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
@@ -31,6 +32,7 @@ final class SettingsPanel extends LinearLayout {
         String time();
         void preview();
         void done();
+        void cueChanged();
         void pick(String file);
     }
 
@@ -148,6 +150,10 @@ final class SettingsPanel extends LinearLayout {
 
     boolean undo() {
         return prefs.getBoolean("undo", true);
+    }
+
+    boolean cue() {
+        return prefs.getBoolean("cue", false);
     }
 
     boolean buzz() {
@@ -289,6 +295,31 @@ final class SettingsPanel extends LinearLayout {
         toggle("Volume down undoes a press", "undo", true);
         toggle("Silent confirmation buzz", "buzz", false);
 
+        card("Fake screen off");
+        note("Double tap the bottom right to turn the screen black. Double tap anywhere to "
+                + "wake it. The countdown starts when it wakes.");
+
+        card("Remote cue");
+        toggle("Start the rewind from another device", "cue", false);
+        if (cue()) {
+            note("1. Turn on this phone's Mobile Hotspot.\n"
+                    + "2. Join it from the other phone or tablet.\n"
+                    + "3. Open this address there and tap once to go full screen:");
+            List<String> addresses = Remote.addresses();
+            if (addresses.isEmpty()) {
+                note("No Wi-Fi or hotspot found yet.");
+            } else {
+                for (String a : addresses) {
+                    TextView link = text(a, 19, Color.WHITE);
+                    link.setPadding(0, dp(6), 0, dp(6));
+                    card.addView(link);
+                }
+            }
+            note("After your volume presses, tap the black page to start. There's no timer "
+                    + "while this is on. Tap it now to test.");
+            action("Refresh address", this::build);
+        }
+
         card("Animation");
         chips(ClockArt.NAMES.length, i -> ClockArt.NAMES[i], style(), i -> {
             prefs.edit().putInt("style", i).apply();
@@ -309,7 +340,7 @@ final class SettingsPanel extends LinearLayout {
                 v -> String.format(Locale.US, "Seconds per minute  %.2f", (200 + v * 50) / 1000f),
                 v -> prefs.edit().putInt("step", 200 + v * 50).apply());
         action("Restore original trick", () -> remove(new String[] {
-                "style", "curve", "wait", "step", "future", "undo", "buzz"}));
+                "style", "curve", "wait", "step", "future", "undo", "buzz", "cue"}));
     }
 
     /** Shows the chosen animation once on the miniature. */
@@ -437,6 +468,12 @@ final class SettingsPanel extends LinearLayout {
         card.addView(r);
     }
 
+    private void note(String words) {
+        TextView t = text(words, 13, MUTED);
+        t.setPadding(0, dp(4), 0, dp(6));
+        card.addView(t);
+    }
+
     private void toggle(String label, String key, boolean fallback) {
         Switch s = new Switch(getContext());
         s.setText(label);
@@ -449,6 +486,10 @@ final class SettingsPanel extends LinearLayout {
         s.setOnCheckedChangeListener((v, checked) -> {
             prefs.edit().putBoolean(key, checked).apply();
             refreshMini();
+            if (key.equals("cue")) {
+                host.cueChanged();
+                post(this::build);   // shows or hides the instructions
+            }
         });
         card.addView(s, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
     }
