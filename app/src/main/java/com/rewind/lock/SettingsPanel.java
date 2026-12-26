@@ -1,6 +1,10 @@
 package com.rewind.lock;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
+import android.os.Build;
+import android.widget.Toast;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -312,8 +316,10 @@ final class SettingsPanel extends LinearLayout {
                 for (String a : addresses) {
                     TextView link = text(a, 19, Color.WHITE);
                     link.setPadding(0, dp(6), 0, dp(6));
+                    link.setOnClickListener(v -> copy(a));
                     card.addView(link);
                 }
+                note("Tap the address to copy it.");
             }
             note("After your volume presses, tap the black page to start. There's no timer "
                     + "while this is on. Tap it now to test.");
@@ -466,6 +472,14 @@ final class SettingsPanel extends LinearLayout {
             r.addView(cell, new LayoutParams(0, dp(36), 1));
         }
         card.addView(r);
+    }
+
+    private void copy(String words) {
+        getContext().getSystemService(ClipboardManager.class)
+                .setPrimaryClip(ClipData.newPlainText("Rewind address", words));
+        if (Build.VERSION.SDK_INT < 33) {   // newer phones show their own confirmation
+            Toast.makeText(getContext(), "Copied", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void note(String words) {
