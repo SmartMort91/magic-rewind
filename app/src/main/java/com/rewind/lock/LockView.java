@@ -3,6 +3,7 @@ package com.rewind.lock;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
@@ -14,6 +15,7 @@ import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 
+import java.io.File;
 import java.util.Collections;
 
 /** Draws the fake lock screen and watches for the hidden exit hold. */
@@ -37,17 +39,104 @@ final class LockView extends View {
     private Status status;
     private String statusKey = "";
     private float downX, downY;
+    private final Bitmap carrier, glyphLeft, glyphRight;
+    private Bitmap wallpaper, left, right;
+    private boolean live = true;   // false for the small preview in settings
 
     LockView(Context context, Runnable exit, Runnable update, Runnable settings) {
         super(context);
         this.exit = exit;
         this.update = update;
         this.settings = settings;
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inScaled = false;
-        background = BitmapFactory.decodeResource(getResources(), R.drawable.bg, o);
+        background = resource(R.drawable.bg);
+        carrier = resource(R.drawable.carrier);
+        glyphLeft = resource(R.drawable.glyph_left);
+        glyphRight = resource(R.drawable.glyph_right);
+        reload();
         setHapticFeedbackEnabled(false);
         setSoundEffectsEnabled(false);
+    }
+
+    /** A look-only copy for the settings screen: no hidden holds. */
+    static LockView preview(Context context) {
+        LockView v = new LockView(context, null, null, null);
+        v.live = false;
+        return v;
+    }
+
+    /** Picks up changed settings and images. */
+    void reload() {
+        SharedPreferences prefs = getContext().getSharedPreferences("trick", Context.MODE_PRIVATE);
+        Look look = Look.load(prefs);
+        art.setLook(look, Look.face(getContext(), look.font));
+        wallpaper = file(Look.WALLPAPER);
+        left = file(Look.LEFT);
+        right = file(Look.RIGHT);
+        invalidate();
+    }
+
+    private Bitmap resource(int id) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inScaled = false;
+        return BitmapFactory.decodeResource(getResources(), id, o);
+    }
+
+    private Bitmap file(String name) {
+        File f = new File(getContext().getFilesDir(), name);
+        return f.exists() ? BitmapFactory.decodeFile(f.getPath()) : null;
+    }
+
+    /** Screenshot coordinates of the clock's middle, for dragging it. */
+    float[] clockSize() {
+        return new float[] {art.width(text.isEmpty() ? "00.00" : text), art.height()};
+    }
+
+    private void drawWallpaper(Canvas c) {
+        full.set(0, 0, getWidth(), getHeight());
+        if (wallpaper == null) {
+            c.drawBitmap(background, null, full, bitmapPaint);
+        } else {
+            // fill the screen, cropping whatever sticks out
+            float k = Math.max(getWidth() / (float) wallpaper.getWidth(),
+                    getHeight() / (float) wallpaper.getHeight());
+            int w = Math.round(getWidth() / k), h = Math.round(getHeight() / k);
+            int x = (wallpaper.getWidth() - w) / 2, y = (wallpaper.getHeight() - h) / 2;
+            c.drawBitmap(wallpaper, new Rect(x, y, x + w, y + h), full, bitmapPaint);
+        }
+    }
+
+    /** The parts of the lock screen that sit on top of the wallpaper. */
+    private void drawFurniture(Canvas c) {
+        if (wallpaper != null) {
+            c.drawBitmap(carrier, 50, 25, bitmapPaint);
+            icon.setStyle(Paint.Style.FILL);
+            icon.setColor(0x40FFFFFF);
+            c.drawRoundRect(281, 2318, 799, 2360, 21, 21, icon);
+        }
+        drawButton(c, 81, left, glyphLeft);
+        drawButton(c, 867, right, glyphRight);
+    }
+
+    private void drawButton(Canvas c, float x, Bitmap custom, Bitmap glyph) {
+        // With the original wallpaper and icon, the picture already has the button
+        if (custom == null && wallpaper == null) return;
+        RectF box = new RectF(x, 2118, x + 132, 2250);
+        icon.setStyle(Paint.Style.FILL);
+        icon.setColor(0xFF131313);
+        c.drawRoundRect(box, 46, 46, icon);
+        if (custom == null) {
+            c.drawBitmap(glyph, x, 2118, bitmapPaint);
+            return;
+        }
+        Path round = new Path();
+        round.addRoundRect(box, 46, 46, Path.Direction.CW);
+        c.save();
+        c.clipPath(round);
+        float k = Math.max(132f / custom.getWidth(), 132f / custom.getHeight());
+        float w = custom.getWidth() * k, h = custom.getHeight() * k;
+        c.drawBitmap(custom, null, new RectF(x + 66 - w / 2, 2184 - h / 2,
+                x + 66 + w / 2, 2184 + h / 2), bitmapPaint);
+        c.restore();
     }
 
     void setTime(String time) {
@@ -188,9 +277,9 @@ final class LockView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        full.set(0, 0, getWidth(), getHeight());
-        c.drawBitmap(background, null, full, bitmapPaint);
+        drawWallpaper(c);
         c.scale(getWidth() / W, getHeight() / H);
+        drawFurniture(c);
         float p = duration <= 0 ? 1
                 : Math.min(1f, (SystemClock.uptimeMillis() - startedAt) / (float) duration);
         art.draw(c, from, text, p, style, forward);
@@ -201,6 +290,7 @@ final class LockView extends View {
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
+        if (!live) return;
         // Stops side swipes from acting as "back"
         setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, r - l, b - t)));
     }
@@ -209,6 +299,7 @@ final class LockView extends View {
      *  bottom left opens settings. */
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (!live) return false;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downX = e.getX();

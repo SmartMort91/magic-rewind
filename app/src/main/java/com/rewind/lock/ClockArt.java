@@ -1,11 +1,12 @@
 package com.rewind.lock;
 
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PathMeasure;
+import android.graphics.Rect;
+import android.graphics.Typeface;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,9 +22,14 @@ final class ClockArt {
     private static final class Piece {
         final Path path;
         final float alpha;
+        final boolean open;   // a loose line that must never be filled
         Piece(Path path, float alpha) {
+            this(path, alpha, false);
+        }
+        Piece(Path path, float alpha, boolean open) {
             this.path = path;
             this.alpha = alpha;
+            this.open = open;
         }
     }
 
@@ -32,22 +38,71 @@ final class ClockArt {
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final List<Piece> pieces = new ArrayList<>();
 
+    private final float[] widths = new float[11];
+    private Look look;
+    private int font = -1;
+    private Typeface face;
+
     ClockArt() {
-        line.setStyle(Paint.Style.STROKE);
-        line.setStrokeWidth(3.1f);
         line.setStrokeJoin(Paint.Join.MITER);
-        line.setColor(Color.WHITE);
+    }
+
+    /** face is null for the original outlines. */
+    void setLook(Look look, Typeface face) {
+        this.look = look;
+        if (look.font == font && face == this.face && look.font != Look.MY_FONT) return;
+        font = look.font;
+        this.face = face;
+        outlines.clear();
         for (int i = 0; i < glyphs.length; i++) {
-            glyphs[i] = Glyphs.path(i);
+            if (face == null) {
+                glyphs[i] = Glyphs.path(i);
+                widths[i] = Glyphs.WIDTH[i];
+            } else {
+                fromFont(i, face);
+            }
             outlines.add(sample(glyphs[i]));
         }
+    }
+
+    /** Scales a font's character so its digits are as tall as the original ones. */
+    private void fromFont(int i, Typeface face) {
+        Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        text.setTypeface(face);
+        text.setTextSize(1000);
+        Rect zero = new Rect();
+        text.getTextBounds("0", 0, 1, zero);
+        float k = 349f / Math.max(1, zero.height());
+        String ch = i == 10 ? "." : String.valueOf(i);
+        Path path = new Path();
+        text.getTextPath(ch, 0, 1, 0, 0, path);
+        path.op(new Path(), Path.Op.UNION);   // removes overlaps inside the letter
+        android.graphics.RectF b = new android.graphics.RectF();
+        path.computeBounds(b, true);
+        Matrix m = new Matrix();
+        m.setScale(k, k);
+        m.postTranslate(-b.left * k, 349);
+        path.transform(m);
+        glyphs[i] = path;
+        widths[i] = b.width() * k;
+    }
+
+    /** Size of the clock in screenshot pixels, for dragging. */
+    float width(String text) {
+        float[] left = layout(text);
+        int last = text.length() - 1;
+        return (left[last] + widths[index(text.charAt(last))] - 135) / 4f * look.size;
+    }
+
+    float height() {
+        return 87 * look.size;
     }
 
     /** p runs from 0 (showing "from") to 1 (showing "to"). */
     void draw(Canvas c, String from, String to, float p, int style, boolean forward) {
         int way = forward ? -1 : 1;
         pieces.clear();
-        float[] a = layout(from), b = layout(to);
+        if (to.isEmpty()) return;        float[] a = layout(from), b = layout(to);
         for (int i = 0; i < to.length(); i++) {
             int old = index(from.charAt(i)), now = index(to.charAt(i));
             float x = a[i] + (b[i] - a[i]) * p;
@@ -80,15 +135,27 @@ final class ClockArt {
                     whole(now, x, 0, e, e, way * 270 * (1 - e), e);
             }
         }
-        paint(c, 46, 77);    // faint echo
-        paint(c, 23, 102);   // brighter echo
-        paint(c, 0, 255);    // the time
+        c.save();
+        c.translate(look.x, look.y);
+        c.scale(look.size, look.size);
+        c.translate(-Look.DEFAULT_X, -Look.DEFAULT_Y);
+        if (look.echo) {
+            paint(c, 46, 77);    // faint echo
+            paint(c, 23, 102);   // brighter echo
+        }
+        paint(c, 0, 255);        // the time
+        c.restore();
     }
 
     private void paint(Canvas c, float down, int alpha) {
         c.save();
         c.translate(0, down);
+        line.setColor(look.color);
+        line.setStrokeWidth(look.thickness);
         for (Piece piece : pieces) {
+            line.setStyle(look.style == 1 && !piece.open ? Paint.Style.FILL : Paint.Style.STROKE);
+            if (look.style == 2 && down == 0) line.setShadowLayer(18, 0, 0, look.color);
+            else line.clearShadowLayer();
             line.setAlpha(Math.round(alpha * Math.max(0, Math.min(1, piece.alpha))));
             c.drawPath(piece.path, line);
         }
@@ -104,20 +171,21 @@ final class ClockArt {
     }
 
     /** Left edge of every character, matching the screenshot's spacing. */
-    private static float[] layout(String text) {
+    private float[] layout(String text) {
         float[] left = new float[text.length()];
         float x = 135;
         char prev = 0;
         for (int i = 0; i < text.length(); i++) {
             char ch = text.charAt(i);
             if (prev != 0) {
-                if (ch == '.') x += 62;
+                if (face != null) x += 48;
+                else if (ch == '.') x += 62;
                 else if (prev == '.') x += 83;
                 else if (ch == '1') x += 59;
                 else x += 64;
             }
             left[i] = x;
-            x += Glyphs.WIDTH[index(ch)];
+            x += widths[index(ch)];
             prev = ch;
         }
         return left;
@@ -131,8 +199,8 @@ final class ClockArt {
         return m;
     }
 
-    private static float centerX(int g, float x) {
-        return 80 + (x + Glyphs.WIDTH[g] / 2) / 4f;
+    private float centerX(int g, float x) {
+        return 80 + (x + widths[g] / 2) / 4f;
     }
 
     private static final float CENTER_Y = 320 + (104 + 174.5f) / 4f;
@@ -144,6 +212,7 @@ final class ClockArt {
         m.postTranslate(0, dy);
         Path path = new Path();
         glyphs[g].transform(m, path);
+        path.setFillType(Path.FillType.EVEN_ODD);
         pieces.add(new Piece(path, alpha));
     }
 
@@ -165,10 +234,60 @@ final class ClockArt {
             path.close();
         }
         path.transform(place(x));
+        path.setFillType(Path.FillType.EVEN_ODD);
         pieces.add(new Piece(path, 1));
     }
 
+    /** A solid piece: the part of a character inside one rectangle. */
+    private Path cut(int g, float left, float top, float right, float bottom) {
+        Path cell = new Path();
+        cell.addRect(left, top, right, bottom, Path.Direction.CW);
+        Path part = new Path(glyphs[g]);
+        part.setFillType(Path.FillType.EVEN_ODD);
+        part.op(cell, Path.Op.INTERSECT);
+        return part;
+    }
+
+    private void shatterSolid(int g, float x, float p, int slot) {
+        Random random = new Random(31L * slot + g);
+        float w = widths[g] / 3, h = 400 / 5f;
+        for (int col = 0; col < 3; col++) {
+            for (int row = 0; row < 5; row++) {
+                float left = col * w, top = row * h - 20;
+                Path path = cut(g, left, top, left + w, top + h);
+                if (path.isEmpty()) continue;
+                path.transform(place(x));
+                float cx = 80 + (x + left + w / 2) / 4f;
+                float cy = 320 + (104 + top + h / 2) / 4f;
+                float vx = (cx - centerX(g, x)) * 3 + random.nextFloat() * 120 - 60;
+                float vy = (cy - CENTER_Y) * 2 - random.nextFloat() * 90;
+                Matrix m = new Matrix();
+                m.setRotate((random.nextFloat() * 500 - 250) * p, cx, cy);
+                m.postTranslate(vx * p, vy * p + 260 * p * p);
+                path.transform(m);
+                pieces.add(new Piece(path, 1 - p));
+            }
+        }
+    }
+
+    private void glitchSolid(int g, float x, float p, int slot) {
+        float strength = (float) Math.sin(Math.PI * p);
+        long frame = (long) (p * 12);
+        for (int band = -1; band < 6; band++) {
+            Path path = cut(g, -50, band * 70, widths[g] + 50, (band + 1) * 70);
+            if (path.isEmpty()) continue;
+            path.transform(place(x));
+            Random random = new Random(frame * 997 + band * 31L + slot);
+            path.offset((random.nextFloat() * 50 - 25) * strength, 0);
+            pieces.add(new Piece(path, random.nextFloat() < 0.15f * strength ? 0.2f : 1));
+        }
+    }
+
     private void shatter(int g, float x, float p, int slot) {
+        if (look.style == 1) {
+            shatterSolid(g, x, p, slot);
+            return;
+        }
         Random random = new Random(31L * slot + g);
         for (float[] o : outlines.get(g)) {
             for (int start = 0; start < N; start += SHARD) {
@@ -183,12 +302,16 @@ final class ClockArt {
                 m.setRotate((random.nextFloat() * 500 - 250) * p, cx, cy);
                 m.postTranslate(vx * p, vy * p + 260 * p * p);
                 path.transform(m);
-                pieces.add(new Piece(path, 1 - p));
+                pieces.add(new Piece(path, 1 - p, true));
             }
         }
     }
 
     private void glitch(int g, float x, float p, int slot) {
+        if (look.style == 1) {
+            glitchSolid(g, x, p, slot);
+            return;
+        }
         float strength = (float) Math.sin(Math.PI * p);
         long frame = (long) (p * 12);
         for (float[] o : outlines.get(g)) {
@@ -198,7 +321,7 @@ final class ClockArt {
                 int band = (int) (o[2 * start + 1] / 70);
                 Random random = new Random(frame * 997 + band * 31L + slot);
                 path.offset((random.nextFloat() * 50 - 25) * strength, 0);
-                pieces.add(new Piece(path, random.nextFloat() < 0.15f * strength ? 0.2f : 1));
+                pieces.add(new Piece(path, random.nextFloat() < 0.15f * strength ? 0.2f : 1, true));
             }
         }
     }

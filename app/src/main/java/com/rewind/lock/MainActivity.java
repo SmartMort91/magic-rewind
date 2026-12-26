@@ -2,6 +2,15 @@ package com.rewind.lock;
 
 import android.app.Activity;
 import android.app.NotificationManager;
+import android.graphics.Bitmap;
+import android.graphics.ImageDecoder;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.widget.Toast;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
@@ -24,7 +33,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements SettingsPanel.Host {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Rewind rewind = new Rewind();
     private SettingsPanel panel;
@@ -80,15 +89,14 @@ public class MainActivity extends Activity {
         getWindow().setDecorFitsSystemWindows(false);
         updater = new Updater(this);
         view = new LockView(this, this::leave, updater::check, this::openSettings);
-        panel = new SettingsPanel(this, getSharedPreferences("trick", MODE_PRIVATE),
-                this::preview, this::closeSettings);
+        status = new Status(this);
+        panel = new SettingsPanel(this, getSharedPreferences("trick", MODE_PRIVATE), this);
         panel.setVisibility(View.GONE);
         FrameLayout root = new FrameLayout(this);
         root.addView(view);
         root.addView(panel);
         rewind = new Rewind(panel.future());
         setContentView(root);
-        status = new Status(this);
         refresh();
         refreshStatus();
     }
@@ -255,17 +263,102 @@ public class MainActivity extends Activity {
 
     private void openSettings() {
         reset();
+        panel.open();
         panel.setVisibility(View.VISIBLE);
     }
 
     private void closeSettings() {
+        view.reload();
         panel.setVisibility(View.GONE);
         hideBars();
         reset();   // picks up a change of direction
     }
 
+    @Override
+    public Status status() {
+        status.read(this);
+        return status;
+    }
+
+    @Override
+    public String time() {
+        return new SimpleDateFormat("hh.mm", Locale.US).format(new Date());
+    }
+
+    @Override
+    public void done() {
+        closeSettings();
+    }
+
+    /** Opens the phone's file picker for a wallpaper, icon or font. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void pick(String name) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(name.equals(Look.FONT_FILE) ? "*/*" : "image/*");
+        getPreferences(MODE_PRIVATE).edit().putString("picking", name).apply();
+        try {
+            startActivityForResult(intent, 1);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "No file picker found", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int request, int code, Intent data) {
+        super.onActivityResult(request, code, data);
+        String name = getPreferences(MODE_PRIVATE).getString("picking", null);
+        if (code != RESULT_OK || data == null || data.getData() == null || name == null) return;
+        File temp = new File(getFilesDir(), "incoming");
+        try {
+            if (name.equals(Look.FONT_FILE)) {
+                copyFont(data.getData(), temp);
+            } else {
+                copyImage(data.getData(), temp, name.equals(Look.WALLPAPER) ? 2400 : 400);
+            }
+            if (!temp.renameTo(new File(getFilesDir(), name))) throw new Exception("rename");
+            if (name.equals(Look.FONT_FILE)) {
+                getSharedPreferences("trick", MODE_PRIVATE).edit()
+                        .putInt("font", Look.MY_FONT).apply();
+            }
+        } catch (Exception | OutOfMemoryError e) {
+            temp.delete();
+            Toast.makeText(this, "Couldn't use that file", Toast.LENGTH_SHORT).show();
+        }
+        view.reload();
+        panel.open();
+    }
+
+    private void copyImage(Uri from, File to, int longest) throws Exception {
+        Bitmap b = ImageDecoder.decodeBitmap(
+                ImageDecoder.createSource(getContentResolver(), from), (decoder, info, source) -> {
+                    int big = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                    if (big > longest) {
+                        decoder.setTargetSize(
+                                Math.max(1, info.getSize().getWidth() * longest / big),
+                                Math.max(1, info.getSize().getHeight() * longest / big));
+                    }
+                });
+        try (OutputStream out = new FileOutputStream(to)) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, out);
+        }
+    }
+
+    private void copyFont(Uri from, File to) throws Exception {
+        try (InputStream in = getContentResolver().openInputStream(from);
+             OutputStream out = new FileOutputStream(to)) {
+            in.transferTo(out);
+        }
+        Typeface face = new Typeface.Builder(to).build();
+        if (face == null) throw new Exception("not a font");
+    }
+
     /** Plays a five minute rewind, then returns to settings. */
-    private void preview() {
+    @Override
+    public void preview() {
         closeSettings();
         for (int i = 0; i < 5; i++) rewind.press(nowMinute());
         demo = true;
