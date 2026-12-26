@@ -22,21 +22,7 @@ prefs() {   # write settings directly
   adb shell run-as $P cp /data/local/tmp/trick.xml shared_prefs/trick.xml
   start
 }
-dbl() { adb shell "input tap $1 $2 & sleep 0.15; input tap $1 $2; wait"; sleep 1; }
-press() { for i in 1 2 3; do adb shell input keyevent 24; done; }
-tapremote() { curl -s -m 5 -X POST -o /dev/null -w "tap %{http_code}\n" http://127.0.0.1:8080/tap >> shots/remote.txt; }
-prefs ''; shot 1-start
-dbl 940 2200; shot 2-black
-press; sleep 13; shot 3-still-black
-dbl 500 1000; shot 4-woken
-sleep 15; shot 5-rewound
-prefs '<boolean name="cue" value="true" />'; adb forward tcp:8080 tcp:8080; sleep 1
-curl -s -m 5 -i http://127.0.0.1:8080/ > shots/remote.txt
-tapremote; press; sleep 13; shot 6-cue-waiting
-tapremote; sleep 6; shot 7-cue-done
-dbl 940 2200; press; tapremote; sleep 3; dbl 500 1000; sleep 12; shot 8-woken-waits
-tapremote; sleep 6; shot 9-after-tap
-hold; adb shell input tap 900 1010; sleep 1; shot 10-trick-tab
-tapremote; sleep 1; shot 11-test-toast
-adb shell input swipe 540 1900 540 1300 500; sleep 1; shot 12-trick-scrolled
+prefs '<boolean name="cue" value="true" />'; hold; adb shell input tap 855 1103; sleep 1; shot t1
+adb shell input swipe 540 1900 540 1450 800; sleep 1; shot t2
+adb shell input swipe 540 1900 540 1450 800; sleep 1; shot t3
 adb logcat -d | grep -A30 "FATAL EXCEPTION" > shots/crash.log || true
