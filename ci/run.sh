@@ -23,10 +23,6 @@ prefs() {   # write settings directly
   start
 }
 burst() { for i in 1 2 3 4; do adb shell input keyevent 24; done; sleep 10.3; shot $1-a; sleep 1.7; shot $1-b; sleep 5; shot $1-c; }
-prefs '<int name="look" value="1" /><int name="style" value="2" />'; shot 1-solid; burst 2-solid-shatter
-prefs '<int name="look" value="1" /><int name="style" value="5" /><int name="font" value="3" /><int name="color" value="-14238" />'; burst 3-solid-glitch
-prefs '<int name="look" value="2" /><int name="style" value="1" /><int name="color" value="-11689985" /><int name="size" value="170" /><boolean name="future" value="true" />'; burst 4-glow-future
-prefs ''; hold; adb shell input swipe 500 500 640 640 900; sleep 1; shot 5-dragged; tap Done; shot 6-dragged-lock
 # the real file picker
 prefs ''
 python3 -c "
@@ -39,5 +35,5 @@ open('/tmp/mywall.png','wb').write(b'\x89PNG\r\n\x1a\n'+c(b'IHDR',struct.pack('>
 adb push /tmp/mywall.png /sdcard/Download/mywall.png >/dev/null
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/mywall.png >/dev/null
 hold; tap Screen; tap "Choose image"; sleep 3; shot 7-picker
-tap mywall.png; sleep 3; shot 8-picked
+adb shell input tap 216 668; sleep 4; shot 8-picked; tap Done; shot 9-picked-lock
 adb logcat -d | grep -A30 "FATAL EXCEPTION" > shots/crash.log || true
