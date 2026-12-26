@@ -14,34 +14,30 @@ for t,a,b,c,d in re.findall(r'text=\"([^\"]*)\"[^>]*?bounds=\"\[(\d+),(\d+)\]\[(
     if html.unescape(t)==sys.argv[1]: print((int(a)+int(c))//2,(int(b)+int(d))//2); break
 " "$1"); echo "tap $1 $xy"; adb shell input tap $xy; sleep 1; }
 hold() { adb shell input swipe 100 2250 100 2250 3600; sleep 2; }
-start; shot 1-lock
-hold; shot 2-clock-tab
-tap Serif; tap Solid; shot 3-serif-solid
-tap Screen; shot 4-screen-tab
-tap Trick; shot 5-trick-tab
-tap Shatter; tap Done; shot 6-after-done
-for i in 1 2 3; do adb shell input keyevent 24; done; shot 7-ahead
-sleep 9.3; shot 8-rewinding
-sleep 4; shot 9-back
-# custom wallpaper and icon, placed the way the picker would save them
-python3 - <<'PY'
+prefs() {   # write settings directly
+  adb shell am force-stop $P
+  printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map>%s</map>\n' "$1" > /tmp/trick.xml
+  adb push /tmp/trick.xml /data/local/tmp/trick.xml >/dev/null
+  adb shell run-as $P mkdir -p shared_prefs
+  adb shell run-as $P cp /data/local/tmp/trick.xml shared_prefs/trick.xml
+  start
+}
+burst() { for i in 1 2 3 4; do adb shell input keyevent 24; done; sleep 10.3; shot $1-a; sleep 1.7; shot $1-b; sleep 5; shot $1-c; }
+prefs '<int name="look" value="1" /><int name="style" value="2" />'; shot 1-solid; burst 2-solid-shatter
+prefs '<int name="look" value="1" /><int name="style" value="5" /><int name="font" value="3" /><int name="color" value="-14238" />'; burst 3-solid-glitch
+prefs '<int name="look" value="2" /><int name="style" value="1" /><int name="color" value="-11689985" /><int name="size" value="170" /><boolean name="future" value="true" />'; burst 4-glow-future
+prefs ''; hold; adb shell input swipe 500 500 640 640 900; sleep 1; shot 5-dragged; tap Done; shot 6-dragged-lock
+# the real file picker
+prefs ''
+python3 -c "
 import zlib,struct
-def png(n,w,h,f):
-    raw=b''.join(b'\0'+b''.join(bytes(f(x,y)) for x in range(w)) for y in range(h))
-    c=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
-    open(n,'wb').write(b'\x89PNG\r\n\x1a\n'+c(b'IHDR',struct.pack('>2I5B',w,h,8,2,0,0,0))+c(b'IDAT',zlib.compress(raw))+c(b'IEND',b''))
-png('/tmp/wallpaper.png',600,900,lambda x,y:(x//3,y//6,120))
-png('/tmp/icon_left.png',300,200,lambda x,y:(230,120,40) if (x//50+y//50)%2 else (30,30,30))
-PY
-for f in wallpaper.png icon_left.png; do
-  adb push /tmp/$f /data/local/tmp/$f >/dev/null; adb shell run-as $P cp /data/local/tmp/$f files/$f
-done
-start; shot 10-custom
-for s in 0 1 2 3 4; do
-  hold; tap Clock; tap Original; tap Outline; tap Trick
-  names=(Morph Shatter Glitch Vortex Roll); tap ${names[$s]}; tap "▶  Play a 5-minute rewind"; sleep 1.2; adb exec-out screencap -p > shots/11-anim-${names[$s]}.png; sleep 8
-  tap Done
-done
-hold; tap Clock; tap Script; tap Glow; shot 12-script-glow
-tap Done; shot 13-glow-lock
+w,h=600,1300
+raw=b''.join(b'\0'+bytes((200,y//6,x//3))*1 if False else b'\0'+b''.join(bytes((200,y//6,x//3)) for x in range(w)) for y in range(h))
+c=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
+open('/tmp/mywall.png','wb').write(b'\x89PNG\r\n\x1a\n'+c(b'IHDR',struct.pack('>2I5B',w,h,8,2,0,0,0))+c(b'IDAT',zlib.compress(raw))+c(b'IEND',b''))
+"
+adb push /tmp/mywall.png /sdcard/Download/mywall.png >/dev/null
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/mywall.png >/dev/null
+hold; tap Screen; tap "Choose image"; sleep 3; shot 7-picker
+tap mywall.png; sleep 3; shot 8-picked
 adb logcat -d | grep -A30 "FATAL EXCEPTION" > shots/crash.log || true
