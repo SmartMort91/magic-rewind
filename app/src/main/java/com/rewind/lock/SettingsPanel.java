@@ -46,6 +46,7 @@ final class SettingsPanel extends LinearLayout {
     private final TextView hint;
     private LinearLayout list, card;
     private int tab;
+    private final FaceTile[] faces = new FaceTile[ClockArt.FACES.length];
 
     SettingsPanel(Context context, SharedPreferences prefs, Host host) {
         super(context);
@@ -171,7 +172,8 @@ final class SettingsPanel extends LinearLayout {
             x = Math.max(0, Math.min(1080 - size[0], x));
             y = Math.max(80, Math.min(2340 - size[1], y));
             if (Math.abs(x + size[0] / 2 - 540) < 30) x = 540 - size[0] / 2;   // snaps to centre
-            prefs.edit().putFloat("cx", x).putFloat("cy", y).apply();
+            int face = prefs.getInt("face", 0);
+            prefs.edit().putFloat(Look.keyX(face), x).putFloat(Look.keyY(face), y).apply();
             mini.reload();
         } else if (action == MotionEvent.ACTION_UP) {
             build();
@@ -196,6 +198,9 @@ final class SettingsPanel extends LinearLayout {
 
     private void clockTab() {
         Look look = Look.load(prefs);
+        final int face = look.face;
+        card("Clock face");
+        faceGrid(face);
         card("Font");
         chips(Look.FONTS.length, i -> Look.FONTS[i], prefs.getInt("font", 0), i -> {
             if (i == Look.MY_FONT && !exists(Look.FONT_FILE)) {
@@ -207,7 +212,7 @@ final class SettingsPanel extends LinearLayout {
         });
         action("Upload a font file (.ttf or .otf)", () -> host.pick(Look.FONT_FILE));
 
-        card("Style");
+        card("Finish");
         chips(Look.STYLES.length, i -> Look.STYLES[i], look.style, i -> {
             prefs.edit().putInt("look", i).apply();
             build();
@@ -221,15 +226,52 @@ final class SettingsPanel extends LinearLayout {
         slider(90, Math.round(look.thickness * 10) - 10,
                 v -> String.format(Locale.US, "Line thickness  %.1f", (v + 10) / 10f),
                 v -> prefs.edit().putInt("thick", v + 10).apply());
-        slider(1000, Math.round(look.x), v -> "Left to right  " + v,
-                v -> prefs.edit().putFloat("cx", v).apply());
+        float left = Float.isNaN(look.x) ? 540 - mini.clockSize()[0] / 2 : look.x;
+        slider(1000, Math.round(left), v -> "Left to right  " + v,
+                v -> prefs.edit().putFloat(Look.keyX(face), v).apply());
         slider(2100, Math.round(look.y) - 80, v -> "Top to bottom  " + (v + 80),
-                v -> prefs.edit().putFloat("cy", v + 80).apply());
+                v -> prefs.edit().putFloat(Look.keyY(face), v + 80).apply());
         action("Center horizontally", () -> {
-            prefs.edit().putFloat("cx", 540 - mini.clockSize()[0] / 2).apply();
+            prefs.edit().putFloat(Look.keyX(face), 540 - mini.clockSize()[0] / 2).apply();
             build();
         });
         action("Restore original clock", () -> remove(Look.KEYS));
+    }
+
+    /** A picture of each face, three to a row. */
+    private void faceGrid(int selected) {
+        LinearLayout r = null;
+        for (int i = 0; i < faces.length || i % 3 != 0; i++) {
+            if (i % 3 == 0) {
+                r = row();
+                card.addView(r);
+            }
+            LayoutParams lp = new LayoutParams(0, dp(108), 1);
+            lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            if (i >= faces.length) {
+                r.addView(new View(getContext()), lp);
+                continue;
+            }
+            final int value = i;
+            if (faces[i] == null) faces[i] = new FaceTile(getContext(), i);
+            if (faces[i].getParent() != null) ((ViewGroup) faces[i].getParent()).removeView(faces[i]);
+
+            LinearLayout cell = new LinearLayout(getContext());
+            cell.setOrientation(VERTICAL);
+            cell.setPadding(dp(4), dp(4), dp(4), dp(6));
+            GradientDrawable back = box(0xFF07070A, 14);
+            back.setStroke(dp(i == selected ? 2 : 1), i == selected ? ACCENT : 0xFF2C2C38);
+            cell.setBackground(back);
+            cell.addView(faces[i], new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            TextView name = text(ClockArt.FACES[i], 12, i == selected ? Color.WHITE : MUTED);
+            name.setGravity(Gravity.CENTER);
+            cell.addView(name);
+            cell.setOnClickListener(v -> {
+                prefs.edit().putInt("face", value).apply();
+                build();
+            });
+            r.addView(cell, lp);
+        }
     }
 
     private void screenTab() {

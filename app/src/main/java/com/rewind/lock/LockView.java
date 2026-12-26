@@ -68,7 +68,7 @@ final class LockView extends View {
     void reload() {
         SharedPreferences prefs = getContext().getSharedPreferences("trick", Context.MODE_PRIVATE);
         Look look = Look.load(prefs);
-        art.setLook(look, Look.face(getContext(), look.font));
+        art.setLook(getContext(), look);
         wallpaper = file(Look.WALLPAPER);
         left = file(Look.LEFT);
         right = file(Look.RIGHT);
@@ -88,7 +88,7 @@ final class LockView extends View {
 
     /** Screenshot coordinates of the clock's middle, for dragging it. */
     float[] clockSize() {
-        return new float[] {art.width(text.isEmpty() ? "00.00" : text), art.height()};
+        return new float[] {art.width(text.isEmpty() ? "10.09" : text), art.height()};
     }
 
     private void drawWallpaper(Canvas c) {
