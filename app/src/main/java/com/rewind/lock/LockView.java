@@ -39,6 +39,10 @@ final class LockView extends View {
     private Status status;
     private String statusKey = "";
     private float downX, downY;
+    private static final long DOUBLE_TAP_MS = 450;
+    private boolean dark;          // pretending the screen is off
+    private long lastTap;
+    private Runnable darkChanged;
     private final Bitmap carrier, glyphLeft, glyphRight;
     private Bitmap wallpaper, left, right;
     private boolean live = true;   // false for the small preview in settings
@@ -55,6 +59,40 @@ final class LockView extends View {
         reload();
         setHapticFeedbackEnabled(false);
         setSoundEffectsEnabled(false);
+    }
+
+    boolean dark() {
+        return dark;
+    }
+
+    void onDarkChanged(Runnable run) {
+        darkChanged = run;
+    }
+
+    void setDark(boolean on) {
+        if (dark == on) return;
+        dark = on;
+        lastTap = 0;
+        cancelHolds();
+        invalidate();
+        if (darkChanged != null) darkChanged.run();
+    }
+
+    /**
+     * Two quick taps in the bottom right turn the screen black; two quick taps anywhere
+     * bring it back.
+     */
+    private void tap(float x, float y) {
+        if (!dark && !(x > getWidth() * 0.70f && y > getHeight() * 0.85f)) {
+            lastTap = 0;
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (lastTap != 0 && now - lastTap < DOUBLE_TAP_MS) {
+            setDark(!dark);
+        } else {
+            lastTap = now;
+        }
     }
 
     /** A look-only copy for the settings screen: no hidden holds. */
@@ -277,6 +315,10 @@ final class LockView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
+        if (dark) {
+            c.drawColor(0xFF000000);
+            return;
+        }
         drawWallpaper(c);
         c.scale(getWidth() / W, getHeight() / H);
         drawFurniture(c);
@@ -296,7 +338,7 @@ final class LockView extends View {
     }
 
     /** Every touch is swallowed. Only a still 3 second hold works: top left exits, top right updates,
-     *  bottom left opens settings. */
+     *  bottom left opens settings. Double taps fake the screen turning off. */
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (!live) return false;
@@ -305,6 +347,8 @@ final class LockView extends View {
                 downX = e.getX();
                 downY = e.getY();
                 cancelHolds();
+                tap(downX, downY);
+                if (dark) break;
                 if (downY < getHeight() * 0.11f) {
                     if (downX < getWidth() * 0.28f) postDelayed(exit, EXIT_HOLD_MS);
                     else if (downX > getWidth() * 0.72f) postDelayed(update, EXIT_HOLD_MS);

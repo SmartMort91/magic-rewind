@@ -45,6 +45,7 @@ public class MainActivity extends Activity implements SettingsPanel.Host {
     private Status status;
     private Updater updater;
     private int ticks;
+    private Remote remote;
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -90,6 +91,8 @@ public class MainActivity extends Activity implements SettingsPanel.Host {
         updater = new Updater(this);
         view = new LockView(this, this::leave, updater::check, this::openSettings);
         status = new Status(this);
+        view.onDarkChanged(this::darkChanged);
+        remote = new Remote(() -> handler.post(this::cue));
         panel = new SettingsPanel(this, getSharedPreferences("trick", MODE_PRIVATE), this);
         panel.setVisibility(View.GONE);
         FrameLayout root = new FrameLayout(this);
@@ -109,6 +112,7 @@ public class MainActivity extends Activity implements SettingsPanel.Host {
         quiet(true);
         refreshStatus();
         handler.post(tick);
+        cueChanged();
     }
 
     @Override
@@ -121,6 +125,7 @@ public class MainActivity extends Activity implements SettingsPanel.Host {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(tick);
+        remote.stop();
     }
 
     @Override
@@ -182,8 +187,33 @@ public class MainActivity extends Activity implements SettingsPanel.Host {
 
     private void restartWait() {
         handler.removeCallbacks(step);
-        if (rewind.waiting()) handler.postDelayed(step, panel.waitMs());
+        // while the screen is "off", or with the remote cue on, the countdown doesn't run
+        if (rewind.waiting() && !view.dark() && !panel.cue()) {
+            handler.postDelayed(step, panel.waitMs());
+        }
         refresh();
+    }
+
+    /** Waking the screen starts the countdown; turning it off holds it. */
+    private void darkChanged() {
+        if (rewind.waiting()) restartWait();
+    }
+
+    /** A tap on the other device starts the rewind at once. */
+    private void cue() {
+        if (!panel.cue()) return;
+        if (panel.getVisibility() == View.VISIBLE) {
+            Toast.makeText(this, "Remote tap received", Toast.LENGTH_SHORT).show();
+        } else if (!view.dark() && rewind.waiting()) {
+            handler.removeCallbacks(step);
+            handler.post(step);
+        }
+    }
+
+    @Override
+    public void cueChanged() {
+        if (panel.cue()) remote.start();
+        else remote.stop();
     }
 
     /** One short tick for a press, two for an undo. */
@@ -263,6 +293,7 @@ public class MainActivity extends Activity implements SettingsPanel.Host {
 
     private void openSettings() {
         reset();
+        view.setDark(false);
         panel.open();
         panel.setVisibility(View.VISIBLE);
     }
@@ -272,6 +303,7 @@ public class MainActivity extends Activity implements SettingsPanel.Host {
         panel.setVisibility(View.GONE);
         hideBars();
         reset();   // picks up a change of direction
+        cueChanged();
     }
 
     @Override
