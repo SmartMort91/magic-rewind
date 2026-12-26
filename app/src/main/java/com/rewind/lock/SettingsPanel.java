@@ -98,7 +98,7 @@ final class SettingsPanel extends LinearLayout {
             final int which = i;
             tabs[i] = chip(TABS[i], () -> {
                 tab = which;
-                scroll.scrollTo(0, 0);
+                toTop();
                 build();
             });
             bar.addView(tabs[i], new LayoutParams(0, dp(36), 1));
@@ -114,6 +114,10 @@ final class SettingsPanel extends LinearLayout {
         LayoutParams pl = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
         pl.topMargin = dp(10);
         addView(play, pl);
+    }
+
+    private void toTop() {
+        scroll.scrollTo(0, 0);
     }
 
     /** Called each time the panel is shown. */
