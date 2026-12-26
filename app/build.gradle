@@ -10,7 +10,7 @@ android {
         targetSdk 34
         // Rises with every GitHub build, so the in-app updater can compare
         versionCode 100 + (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger()
-        versionName "1.10"
+        versionName "1.11"
     }
     // Same key on every build, so new versions install over the old one
     signingConfigs {

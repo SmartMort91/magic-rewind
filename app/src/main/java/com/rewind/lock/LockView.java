@@ -42,6 +42,8 @@ final class LockView extends View {
     private static final long DOUBLE_TAP_MS = 450;
     private boolean dark;          // pretending the screen is off
     private long lastTap;
+    private static final long FADE_MS = 350;   // the screen coming on
+    private long wokeAt;
     private Runnable darkChanged;
     private final Bitmap carrier, glyphLeft, glyphRight;
     private Bitmap wallpaper, left, right;
@@ -72,6 +74,7 @@ final class LockView extends View {
     void setDark(boolean on) {
         if (dark == on) return;
         dark = on;
+        wokeAt = on ? 0 : SystemClock.uptimeMillis();
         lastTap = 0;
         cancelHolds();
         invalidate();
@@ -327,6 +330,12 @@ final class LockView extends View {
         art.draw(c, from, text, p, style, forward);
         if (p < 1) postInvalidateOnAnimation();
         drawStatus(c);
+        long awake = SystemClock.uptimeMillis() - wokeAt;
+        if (wokeAt != 0 && awake < FADE_MS) {
+            float left = 1 - awake / (float) FADE_MS;
+            c.drawColor(Math.round(255 * left * left) << 24);   // black, thinning out
+            postInvalidateOnAnimation();
+        }
     }
 
     @Override
