@@ -22,18 +22,12 @@ prefs() {   # write settings directly
   adb shell run-as $P cp /data/local/tmp/trick.xml shared_prefs/trick.xml
   start
 }
+for f in 0 1 2 3 4 5 6 7 8 9 10; do prefs "<int name=\"face\" value=\"$f\" />"; shot face-$f; done
+prefs ''; hold; shot set-1
+adb shell input swipe 540 2000 540 1400 500; sleep 1; shot set-2
 burst() { for i in 1 2 3 4; do adb shell input keyevent 24; done; sleep 10.3; shot $1-a; sleep 1.7; shot $1-b; sleep 5; shot $1-c; }
-# the real file picker
-prefs ''
-python3 -c "
-import zlib,struct
-w,h=600,1300
-raw=b''.join(b'\0'+bytes((200,y//6,x//3))*1 if False else b'\0'+b''.join(bytes((200,y//6,x//3)) for x in range(w)) for y in range(h))
-c=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
-open('/tmp/mywall.png','wb').write(b'\x89PNG\r\n\x1a\n'+c(b'IHDR',struct.pack('>2I5B',w,h,8,2,0,0,0))+c(b'IDAT',zlib.compress(raw))+c(b'IEND',b''))
-"
-adb push /tmp/mywall.png /sdcard/Download/mywall.png >/dev/null
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/mywall.png >/dev/null
-hold; tap Screen; tap "Choose image"; sleep 3; shot 7-picker
-adb shell input tap 216 668; sleep 4; shot 8-picked; tap Done; shot 9-picked-lock
+prefs '<int name="face" value="3" /><int name="style" value="1" />'; burst anim-sliced-morph
+prefs '<int name="face" value="5" /><int name="style" value="2" />'; burst anim-glass-shatter
+prefs '<int name="face" value="8" />'; burst anim-roman
+prefs '<int name="face" value="2" /><int name="style" value="6" /><int name="font" value="5" />'; burst anim-duo-vortex
 adb logcat -d | grep -A30 "FATAL EXCEPTION" > shots/crash.log || true

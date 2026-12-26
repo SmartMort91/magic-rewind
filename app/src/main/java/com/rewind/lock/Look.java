@@ -16,25 +16,39 @@ final class Look {
             0xFF4DA3FF, 0xFF4CD964, 0xFFFF7AC6, 0xFF8B7CFF};
     // Top left of the clock in screenshot pixels, matching the original
     static final float DEFAULT_X = 113.75f, DEFAULT_Y = 346;
-    static final String[] KEYS = {"font", "look", "color", "echo", "size", "thick", "cx", "cy"};
+    static final String[] KEYS = {"face", "font", "look", "color", "echo", "size", "thick",
+            "cx", "cy", "cx1", "cy1", "cx2", "cy2", "cx3", "cy3", "cx4", "cy4", "cx5", "cy5",
+            "cx6", "cy6", "cx7", "cy7", "cx8", "cy8", "cx9", "cy9", "cx10", "cy10"};
+    // Starting heights for each face; faces other than the first start centred
+    private static final float[] TOP = {DEFAULT_Y, 380, 380, 380, 420, 250, 340, 340, 340, 420, 340};
+
+    /** Every face remembers its own position. */
+    static String keyX(int face) {
+        return face == 0 ? "cx" : "cx" + face;
+    }
+
+    static String keyY(int face) {
+        return face == 0 ? "cy" : "cy" + face;
+    }
 
     static final String WALLPAPER = "wallpaper.png", LEFT = "icon_left.png",
             RIGHT = "icon_right.png", FONT_FILE = "font.ttf";
 
-    int font, style, color;
+    int face, font, style, color;
     boolean echo;
     float size, thickness, x, y;
 
     static Look load(SharedPreferences p) {
         Look l = new Look();
+        l.face = p.getInt("face", 0);
         l.font = p.getInt("font", 0);
         l.style = p.getInt("look", 0);
         l.color = p.getInt("color", COLORS[0]);
         l.echo = p.getBoolean("echo", true);
         l.size = p.getInt("size", 100) / 100f;
         l.thickness = p.getInt("thick", 31) / 10f;
-        l.x = p.getFloat("cx", DEFAULT_X);
-        l.y = p.getFloat("cy", DEFAULT_Y);
+        l.x = p.getFloat(keyX(l.face), l.face == 0 ? DEFAULT_X : Float.NaN);   // NaN: centred
+        l.y = p.getFloat(keyY(l.face), TOP[l.face]);
         return l;
     }
 
