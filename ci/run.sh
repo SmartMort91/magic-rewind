@@ -22,9 +22,6 @@ prefs() {   # write settings directly
   adb shell run-as $P cp /data/local/tmp/trick.xml shared_prefs/trick.xml
   start
 }
-dbl() { adb shell "input tap $1 $2 & sleep 0.15; input tap $1 $2; wait"; }
-prefs ''; dbl 940 2200; sleep 2
-adb shell screenrecord --time-limit 6 /sdcard/w.mp4 & sleep 2; dbl 500 1000; wait; sleep 1
-adb pull /sdcard/w.mp4 shots/wake.mp4
-shot after
+prefs '<boolean name="cue" value="true" />'; hold; adb shell input tap 855 1103; sleep 1
+for i in 1 2 3; do adb shell input swipe 540 1900 540 1450 800; sleep 1; shot q$i; done
 adb logcat -d | grep -A30 "FATAL EXCEPTION" > shots/crash.log || true
