@@ -125,9 +125,11 @@ final class Remote {
                         || name.startsWith("tun") || name.startsWith("dummy")) continue;
                 for (InetAddress a : Collections.list(n.getInetAddresses())) {
                     if (!(a instanceof Inet4Address) || !a.isSiteLocalAddress()) continue;
-                    boolean wifi = name.startsWith("swlan") || name.startsWith("wlan")
-                            || name.startsWith("ap");
-                    (wifi ? first : rest).add("http://" + a.getHostAddress() + ":" + PORT);
+                    String url = "http://" + a.getHostAddress() + ":" + PORT;
+                    // the hotspot's own address goes first: it's the one the QR code shows
+                    if (name.startsWith("swlan") || name.startsWith("ap")) first.add(0, url);
+                    else if (name.startsWith("wlan")) first.add(url);
+                    else rest.add(url);
                 }
             }
         } catch (IOException | RuntimeException ignored) {

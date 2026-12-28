@@ -3,6 +3,16 @@ package com.rewind.lock;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.drawable.BitmapDrawable;
+import android.widget.ImageView;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.WriterException;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
+import java.util.EnumMap;
+import java.util.Map;
 import android.os.Build;
 import android.widget.Toast;
 import android.content.SharedPreferences;
@@ -313,6 +323,8 @@ final class SettingsPanel extends LinearLayout {
             if (addresses.isEmpty()) {
                 note("No Wi-Fi or hotspot found yet.");
             } else {
+                qr(addresses.get(0));
+                note("Or scan this with the other device's camera.");
                 for (String a : addresses) {
                     TextView link = text(a, 19, Color.WHITE);
                     link.setPadding(0, dp(6), 0, dp(6));
@@ -479,6 +491,32 @@ final class SettingsPanel extends LinearLayout {
                 .setPrimaryClip(ClipData.newPlainText("Rewind address", words));
         if (Build.VERSION.SDK_INT < 33) {   // newer phones show their own confirmation
             Toast.makeText(getContext(), "Copied", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** A scannable code for the address. */
+    private void qr(String words) {
+        try {
+            Map<EncodeHintType, Object> hints = new EnumMap<>(EncodeHintType.class);
+            hints.put(EncodeHintType.MARGIN, 4);   // the white border scanners need
+            BitMatrix m = new QRCodeWriter().encode(words, BarcodeFormat.QR_CODE, 0, 0, hints);
+            Bitmap b = Bitmap.createBitmap(m.getWidth(), m.getHeight(), Bitmap.Config.ARGB_8888);
+            for (int y = 0; y < m.getHeight(); y++) {
+                for (int x = 0; x < m.getWidth(); x++) {
+                    b.setPixel(x, y, m.get(x, y) ? Color.BLACK : Color.WHITE);
+                }
+            }
+            BitmapDrawable sharp = new BitmapDrawable(getResources(), b);
+            sharp.setFilterBitmap(false);   // keeps the squares crisp when enlarged
+            ImageView picture = new ImageView(getContext());
+            picture.setImageDrawable(sharp);
+            picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LayoutParams lp = new LayoutParams(dp(200), dp(200));
+            lp.gravity = Gravity.CENTER_HORIZONTAL;
+            lp.setMargins(0, dp(8), 0, dp(4));
+            card.addView(picture, lp);
+        } catch (WriterException e) {
+            // the address is still shown as text
         }
     }
 
